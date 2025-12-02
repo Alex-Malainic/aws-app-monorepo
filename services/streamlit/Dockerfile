@@ -4,11 +4,14 @@ FROM python:3.12-slim
 # Set working directory
 WORKDIR /app
 
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Install uv (pinned version for reproducible builds)
+COPY --from=ghcr.io/astral-sh/uv:0.4.30 /uv /usr/local/bin/uv
+
+# Copy dependency files
+COPY pyproject.toml .
 
 # Install dependencies using uv
-RUN uv pip install --system --no-cache streamlit==1.28.2 requests==2.31.0
+RUN uv pip install --system --no-cache .
 
 # Copy application code
 COPY app/ ./app/
