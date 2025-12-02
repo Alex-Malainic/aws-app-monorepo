@@ -7,9 +7,6 @@ WORKDIR /app
 # Install uv
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Copy dependency files
-COPY pyproject.toml .
-
 # Install dependencies using uv
 RUN uv pip install --system --no-cache fastapi==0.104.1 uvicorn[standard]==0.24.0 pydantic==2.5.0
 
