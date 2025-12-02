@@ -51,7 +51,7 @@ cdk.context.json
 .DS_Store
 
 # Docker
-.dockerignore
+# Note: .dockerignore files are intentionally tracked
 
 # Environment
 .env
