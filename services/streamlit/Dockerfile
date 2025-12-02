@@ -1,14 +1,17 @@
-# Use Python 3.11 slim image for smaller size
-FROM python:3.11-slim
+# Use Python 3.12 slim image for smaller size
+FROM python:3.12-slim
 
 # Set working directory
 WORKDIR /app
 
-# Copy requirements first for better caching
-COPY requirements.txt .
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Install dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Copy dependency files
+COPY pyproject.toml .
+
+# Install dependencies using uv
+RUN uv pip install --system --no-cache streamlit==1.28.2 requests==2.31.0
 
 # Copy application code
 COPY app/ ./app/
