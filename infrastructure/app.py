@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import os
 import aws_cdk as cdk
-from stacks.github_oidc_stack import GitHubOidcStack
 from stacks.vpc_stack import VpcStack
 from stacks.ecs_cluster_stack import EcsClusterStack
 from stacks.fastapi_stack import FastApiStack
@@ -13,9 +12,6 @@ env = cdk.Environment(
     account=os.getenv('CDK_DEFAULT_ACCOUNT'),
     region=os.getenv('CDK_DEFAULT_REGION', 'us-east-1')
 )
-
-# OIDC stack for GitHub Actions authentication
-github_oidc_stack = GitHubOidcStack(app, "GitHubOidcStack", env=env)
 
 # Existing stacks - NO CHANGES NEEDED
 vpc_stack = VpcStack(app, "VpcStack", env=env)
