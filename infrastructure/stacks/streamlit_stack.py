@@ -2,12 +2,14 @@ from aws_cdk import (
     Stack,
     aws_ecs as ecs,
     aws_ec2 as ec2,
+    aws_ecr as ecr,
     aws_ecs_patterns as ecs_patterns,
     aws_elasticloadbalancingv2 as elbv2,
     CfnOutput,
     Duration,
 )
 from constructs import Construct
+from typing import Optional
 
 
 class StreamlitStack(Stack):
@@ -31,9 +33,21 @@ class StreamlitStack(Stack):
         cluster: ecs.ICluster,
         fastapi_url: str,
         fastapi_alb_sg: ec2.ISecurityGroup,
+        ecr_repository: Optional[ecr.IRepository] = None,
+        image_tag: str = "latest",
         **kwargs
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
+
+        # Determine container image source
+        # If ECR repository is provided, use it; otherwise build from local assets (for initial setup)
+        if ecr_repository:
+            container_image = ecs.ContainerImage.from_ecr_repository(
+                repository=ecr_repository,
+                tag=image_tag
+            )
+        else:
+            container_image = ecs.ContainerImage.from_asset("../services/streamlit")
 
         # Create Fargate service with PUBLIC load balancer
         self.streamlit_service = ecs_patterns.ApplicationLoadBalancedFargateService(
@@ -44,7 +58,7 @@ class StreamlitStack(Stack):
             memory_limit_mib=512,  # 512 MB
             desired_count=1,  # Number of tasks to run
             task_image_options=ecs_patterns.ApplicationLoadBalancedTaskImageOptions(
-                image=ecs.ContainerImage.from_asset("../services/streamlit"),
+                image=container_image,
                 container_port=8501,
                 container_name="streamlit",
                 # Pass FastAPI internal URL as environment variable
@@ -74,10 +88,17 @@ class StreamlitStack(Stack):
 
         # CRITICAL SECURITY CONFIGURATION:
         # Allow Streamlit tasks to connect to FastAPI internal ALB
-        # This creates the security group chain: Streamlit Tasks -> FastAPI ALB
-        fastapi_alb_sg.add_ingress_rule(
-            peer=streamlit_task_sg,
-            connection=ec2.Port.tcp(80),
+        # Using Cfn construct to avoid circular dependency issues
+        from aws_cdk import aws_ec2 as ec2_cfn
+        
+        ec2_cfn.CfnSecurityGroupIngress(
+            self,
+            "FastApiAlbIngressFromStreamlit",
+            group_id=fastapi_alb_sg.security_group_id,
+            source_security_group_id=streamlit_task_sg.security_group_id,
+            ip_protocol="tcp",
+            from_port=80,
+            to_port=80,
             description="Allow Streamlit tasks to access FastAPI internal ALB",
         )
 
