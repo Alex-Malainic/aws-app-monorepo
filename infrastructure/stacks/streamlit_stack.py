@@ -2,14 +2,11 @@ from aws_cdk import (
     Stack,
     aws_ecs as ecs,
     aws_ec2 as ec2,
-    aws_ecr as ecr,
     aws_ecs_patterns as ecs_patterns,
-    aws_elasticloadbalancingv2 as elbv2,
     CfnOutput,
     Duration,
 )
 from constructs import Construct
-from typing import Optional
 
 
 class StreamlitStack(Stack):
@@ -23,6 +20,12 @@ class StreamlitStack(Stack):
     - Security group allows outbound to FastAPI internal ALB
     - Environment variable points to internal FastAPI URL
     - This is the only publicly accessible service
+    
+    CDK automatically handles:
+    - Building Docker image from services/streamlit
+    - Creating ECR repository if needed
+    - Pushing image to ECR
+    - Updating ECS task definitions
     """
 
     def __init__(
@@ -33,21 +36,12 @@ class StreamlitStack(Stack):
         cluster: ecs.ICluster,
         fastapi_url: str,
         fastapi_alb_sg: ec2.ISecurityGroup,
-        ecr_repository: Optional[ecr.IRepository] = None,
-        image_tag: str = "latest",
         **kwargs
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
-        # Determine container image source
-        # If ECR repository is provided, use it; otherwise build from local assets (for initial setup)
-        if ecr_repository:
-            container_image = ecs.ContainerImage.from_ecr_repository(
-                repository=ecr_repository,
-                tag=image_tag
-            )
-        else:
-            container_image = ecs.ContainerImage.from_asset("../services/streamlit")
+        # CDK automatically builds Docker image and pushes to ECR
+        container_image = ecs.ContainerImage.from_asset("../services/streamlit")
 
         # Create Fargate service with PUBLIC load balancer
         self.streamlit_service = ecs_patterns.ApplicationLoadBalancedFargateService(
