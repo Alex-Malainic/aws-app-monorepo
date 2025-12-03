@@ -34,12 +34,22 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
+
+      - name: Install UV
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
       - name: Install CDK dependencies
         working-directory: ./infrastructure
         run: |
-          pip install -r requirements.txt
+          uv sync
+
+      - name: Install Node.js for CDK CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: Install AWS CDK CLI
         run: npm install -g aws-cdk

@@ -2,7 +2,7 @@
 name = "infrastructure"
 version = "1.0.0"
 description = "AWS CDK Infrastructure"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "aws-cdk-lib==2.114.1",
     "constructs>=10.0.0,<11.0.0",

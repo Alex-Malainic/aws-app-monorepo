@@ -119,7 +119,7 @@ aws-app-monorepo/
 └── infrastructure/                 # AWS CDK Infrastructure
     ├── app.py                      # Main CDK app
     ├── pyproject.toml
-    ├── requirements.txt
+    ├── uv.lock
     ├── cdk.json
     └── stacks/
         ├── __init__.py
@@ -148,9 +148,8 @@ The OIDC stack creates the IAM role that allows GitHub Actions to deploy to AWS 
 
 ```bash
 cd infrastructure
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install uv  # Install UV package manager
+uv sync  # Install dependencies
 cdk bootstrap  # First time only
 cdk deploy GitHubOidcStack
 ```
