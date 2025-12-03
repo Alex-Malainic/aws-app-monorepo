@@ -58,10 +58,10 @@ jobs:
         if: github.event_name == 'pull_request'
         working-directory: ./infrastructure
         run: |
-          cdk diff --all
+          uv run cdk diff --all
 
       - name: CDK Deploy (for main branch)
         if: github.ref == 'refs/heads/main'
         working-directory: ./infrastructure
         run: |
-          cdk deploy --all --require-approval never
+          uv run cdk deploy --all --require-approval never
