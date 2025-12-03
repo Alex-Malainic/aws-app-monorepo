@@ -2,11 +2,13 @@ from aws_cdk import (
     Stack,
     aws_ecs as ecs,
     aws_ec2 as ec2,
+    aws_ecr as ecr,
     aws_ecs_patterns as ecs_patterns,
     CfnOutput,
     Duration,
 )
 from constructs import Construct
+from typing import Optional
 
 
 class FastApiStack(Stack):
@@ -27,9 +29,21 @@ class FastApiStack(Stack):
         construct_id: str,
         vpc: ec2.IVpc,
         cluster: ecs.ICluster,
+        ecr_repository: Optional[ecr.IRepository] = None,
+        image_tag: str = "latest",
         **kwargs
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
+
+        # Determine container image source
+        # If ECR repository is provided, use it; otherwise build from local assets (for initial setup)
+        if ecr_repository:
+            container_image = ecs.ContainerImage.from_ecr_repository(
+                repository=ecr_repository,
+                tag=image_tag
+            )
+        else:
+            container_image = ecs.ContainerImage.from_asset("../services/fastapi")
 
         # Create Fargate service with INTERNAL load balancer
         # This is the key security feature - the ALB is not internet-facing
@@ -41,7 +55,7 @@ class FastApiStack(Stack):
             memory_limit_mib=512,  # 512 MB
             desired_count=1,  # Number of tasks to run
             task_image_options=ecs_patterns.ApplicationLoadBalancedTaskImageOptions(
-                image=ecs.ContainerImage.from_asset("../services/fastapi"),
+                image=container_image,
                 container_port=8000,
                 container_name="fastapi",
             ),
