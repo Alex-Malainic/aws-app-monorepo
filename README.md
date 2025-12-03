@@ -1,6 +1,7 @@
-# AWS ECS Monorepo - Secure FastAPI + Streamlit Deployment
+# AWS ECS Monorepo: Streamlit + FastAPI
 
-A production-ready monorepo demonstrating secure AWS ECS deployment with FastAPI backend (internal only) and Streamlit frontend (public-facing) using AWS CDK Infrastructure as Code with automated CI/CD via GitHub Actions.
+Secure, production-ready AWS ECS deployment with FastAPI backend and Streamlit frontend. 
+Fully automated deployment via GitHub Actions with OIDC authentication.
 
 ## 🏗️ Architecture
 
@@ -42,48 +43,12 @@ A production-ready monorepo demonstrating secure AWS ECS deployment with FastAPI
                                     │               ▼                         │
                                     │         Internet (egress only)          │
                                     └─────────────────────────────────────────┘
-```
 
-## 🚀 CI/CD with GitHub Actions
-
-This repository includes **automated deployment** using GitHub Actions with **OIDC authentication** for secure, keyless AWS access.
-
-### CI/CD Flow
-
-```
 ┌─────────────┐      ┌──────────────────┐      ┌────────────────┐
 │  Developer  │─────▶│  GitHub Actions  │─────▶│   AWS Account  │
-│  git push   │      │  OIDC Auth       │      │   ECR + ECS    │
+│  git push   │      │  OIDC Auth       │      │   ECS + ECR    │
 └─────────────┘      └──────────────────┘      └────────────────┘
-                              │
-                              ├─ Build Docker images (FastAPI + Streamlit)
-                              ├─ Tag with git commit SHA
-                              ├─ Push to Amazon ECR
-                              ├─ Deploy infrastructure with CDK
-                              └─ ECS automatically pulls new images
 ```
-
-### Key Benefits
-
-✅ **Keyless Authentication** - Uses AWS OIDC instead of long-lived access keys  
-✅ **Automatic Deployments** - Push to `main` triggers full deployment  
-✅ **PR Preview** - Pull requests show CDK diff without deploying  
-✅ **Immutable Tags** - Docker images tagged with git SHA for traceability  
-✅ **Audit Trail** - All deployments logged in GitHub Actions and AWS CloudTrail  
-
-### How It Works
-
-1. **On Pull Request to `main`:**
-   - Builds Docker images (doesn't push)
-   - Runs `cdk diff` to show infrastructure changes
-   - Comments diff results on the PR
-
-2. **On Push to `main`:**
-   - Authenticates to AWS via OIDC (no credentials stored)
-   - Builds and tags Docker images with commit SHA
-   - Pushes images to Amazon ECR
-   - Deploys infrastructure updates with CDK
-   - ECS automatically pulls and runs new images
 
 ## 🔒 Security Features
 
@@ -127,11 +92,6 @@ Each component has tightly scoped security groups:
 | **Internal ALB** | HTTP from Streamlit tasks | HTTP to FastAPI tasks |
 | **FastAPI Tasks** | HTTP from Internal ALB | HTTPS to internet (via NAT) |
 
-### 4. **Least Privilege Principle**
-- Each component can only communicate with what it absolutely needs
-- No direct communication between public internet and FastAPI
-- Security groups deny all traffic except explicitly allowed rules
-
 ## 📁 Repository Structure
 
 ```
@@ -164,269 +124,170 @@ aws-app-monorepo/
     └── stacks/
         ├── __init__.py
         ├── github_oidc_stack.py    # GitHub OIDC provider and IAM role
-        ├── ecr_stack.py            # ECR repositories for Docker images
         ├── vpc_stack.py            # VPC with public/private subnets
         ├── ecs_cluster_stack.py    # Shared ECS cluster
         ├── fastapi_stack.py        # FastAPI with internal ALB
         └── streamlit_stack.py      # Streamlit with public ALB
 ```
 
-## 🚀 Prerequisites
+## Prerequisites
 
-- **AWS Account** with appropriate permissions
-- **AWS CLI** installed and configured (`aws configure`)
-- **AWS CDK** installed: `npm install -g aws-cdk`
-- **Docker** installed and running
-- **Python 3.12+** installed
-- **UV** installed: `pip install uv` or `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- **Git** installed
+- AWS Account with admin access
+- GitHub repository with Actions enabled
+- That's it! No local AWS CLI or Docker needed.
 
-## 📦 Deployment Options
+## One-Time Setup
 
-You can deploy this application in two ways:
-1. **Automated CI/CD** (Recommended) - GitHub Actions handles everything
-2. **Manual Deployment** - For initial setup or local development
+### Step 1: Bootstrap OIDC Stack
 
----
+The OIDC stack creates the IAM role that allows GitHub Actions to deploy to AWS securely (no access keys needed).
 
-## 🤖 Option 1: Automated Deployment with GitHub Actions (Recommended)
+**You can deploy this either:**
 
-### Initial Setup (First Time Only)
-
-#### Step 1: Bootstrap CDK
-
-CDK needs to be bootstrapped in your AWS account (only once per account/region):
+**Option A: From your local machine (one time only)**
 
 ```bash
 cd infrastructure
+pip install uv  # Install UV package manager
 uv sync  # Install dependencies
-source .venv/bin/activate
-cdk bootstrap
-```
-
-#### Step 2: Deploy OIDC and ECR Stacks
-
-These stacks must be deployed manually first to enable GitHub Actions:
-
-```bash
-# Deploy GitHub OIDC provider and IAM role
+cdk bootstrap  # First time only
 cdk deploy GitHubOidcStack
-
-# Deploy ECR repositories for Docker images
-cdk deploy EcrStack
 ```
 
-After deployment, note the outputs:
-- `GitHubOidcStack.GitHubActionsRoleArn` - IAM role ARN for GitHub Actions
-- `EcrStack.FastApiRepositoryUri` - FastAPI ECR repository URI
-- `EcrStack.StreamlitRepositoryUri` - Streamlit ECR repository URI
+**Option B: Create the role manually in AWS Console**
+- Follow AWS documentation to create OIDC provider and IAM role
+- Trust GitHub: `repo:Alex-Malainic/aws-app-monorepo:ref:refs/heads/main`
 
-#### Step 3: Add GitHub Secrets
+### Step 2: Add GitHub Secret
 
-Go to your GitHub repository → Settings → Secrets and variables → Actions → New repository secret
+After deploying GitHubOidcStack, you'll see an output:
+```
+GitHubOidcStack.GitHubActionsRoleArn = arn:aws:iam::123456789012:role/GitHubActionsDeployRole
+```
 
-Add these three secrets:
+Add this as a GitHub secret:
+1. Go to: https://github.com/Alex-Malainic/aws-app-monorepo/settings/secrets/actions
+2. Click "New repository secret"
+3. Name: `AWS_ROLE_ARN`
+4. Value: (paste the role ARN from output)
+5. Click "Add secret"
 
-| Secret Name | Value | Source |
-|-------------|-------|--------|
-| `AWS_ROLE_ARN` | `arn:aws:iam::123456789012:role/GitHubActionsDeployRole` | From GitHubOidcStack output |
-| `ECR_FASTAPI_REPO` | `123456789012.dkr.ecr.us-east-1.amazonaws.com/aws-app-monorepo/fastapi` | From EcrStack output |
-| `ECR_STREAMLIT_REPO` | `123456789012.dkr.ecr.us-east-1.amazonaws.com/aws-app-monorepo/streamlit` | From EcrStack output |
+### Step 3: Deploy Everything
 
-#### Step 4: Build and Push Initial Images
-
-GitHub Actions needs existing images to deploy from:
-
+Push to main branch:
 ```bash
-# Get your AWS account ID
-AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-AWS_REGION=us-east-1
-
-# Login to ECR
-aws ecr get-login-password --region $AWS_REGION | \
-  docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
-
-# Build and push FastAPI image
-cd services/fastapi
-docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/aws-app-monorepo/fastapi:latest .
-docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/aws-app-monorepo/fastapi:latest
-
-# Build and push Streamlit image
-cd ../streamlit
-docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/aws-app-monorepo/streamlit:latest .
-docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/aws-app-monorepo/streamlit:latest
+git push origin main
 ```
 
-#### Step 5: Deploy Remaining Infrastructure
+GitHub Actions will automatically:
+- ✅ Authenticate to AWS via OIDC
+- ✅ Build Docker images for FastAPI and Streamlit
+- ✅ Create ECR repositories and push images
+- ✅ Deploy VPC, ECS cluster, load balancers, and services
+- ✅ Output the public Streamlit URL
 
+**That's it! No manual Docker builds, no AWS CLI commands.**
+
+## Developer Workflow
+
+### Making Changes
+
+1. Create a feature branch:
 ```bash
-cd ../../infrastructure
-source .venv/bin/activate
-cdk deploy VpcStack EcsClusterStack FastApiStack StreamlitStack
+git checkout -b feature/new-endpoint
 ```
 
-**That's it!** From now on, every push to `main` will automatically deploy.
-
----
-
-### Developer Workflow (After Initial Setup)
-
-Once the initial setup is complete, development is fully automated:
-
+2. Make changes to services:
 ```bash
-# 1. Create a feature branch
-git checkout -b feature/new-feature
-
-# 2. Make changes to your services
-# Edit services/fastapi/app/main.py or services/streamlit/app/app.py
-
-# 3. Commit and push
-git add .
-git commit -m "Add new feature"
-git push origin feature/new-feature
-
-# 4. Create Pull Request
-# GitHub Actions will automatically:
-# - Build Docker images (but not push them)
-# - Run cdk diff
-# - Comment the diff on your PR showing what will change
-
-# 5. Merge to Deploy
-# Once PR is approved and merged to main, GitHub Actions will:
-# - Build images with commit SHA tag (e.g., abc123def)
-# - Push images to ECR
-# - Deploy infrastructure updates
-# - ECS automatically pulls and runs new images
+# Edit services/fastapi/app/main.py
+# or services/streamlit/app/app.py
 ```
 
----
-
-## 🛠️ Option 2: Manual Deployment (For Testing/Development)
-
-### 1. Clone the Repository
-
+3. Push and create PR:
 ```bash
-git clone <repository-url>
-cd aws-app-monorepo
+git push origin feature/new-endpoint
+# Create PR on GitHub
 ```
 
-### 2. Set Up CDK Environment
+4. **GitHub Actions automatically:**
+   - Runs CDK diff
+   - Shows what infrastructure changes will be made
+   - Comments the diff on your PR
 
+5. **Merge to deploy:**
+   - Merge PR to main
+   - GitHub Actions automatically deploys changes
+   - New Docker images are built and pushed
+   - ECS services are updated with new images
+
+### Monitoring Deployments
+
+- View GitHub Actions: https://github.com/Alex-Malainic/aws-app-monorepo/actions
+- Each deployment shows full logs
+- CDK outputs are displayed (including Streamlit URL)
+
+## Testing
+
+After deployment completes, check the GitHub Actions logs for:
+```
+StreamlitStack.StreamlitPublicUrl = http://Strea-Strea-XXX.us-east-1.elb.amazonaws.com
+```
+
+Visit the URL to access your Streamlit app!
+
+### Verify Security
+
+Try accessing FastAPI directly (should FAIL):
 ```bash
-cd infrastructure
-
-# Install dependencies using uv (creates virtual environment automatically)
-uv sync
-
-# Activate the virtual environment
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+# This proves FastAPI is not publicly accessible
+curl http://internal-fastapi-alb.internal/health
+# Error: Unable to resolve host
 ```
 
-### 3. Bootstrap CDK (First Time Only)
+From Streamlit UI:
+- Click "Check Health" → Should succeed (internal access works)
+- Click "Fetch Data" → Should succeed (Streamlit can reach FastAPI)
 
-Bootstrap CDK in your AWS account (only needed once per account/region):
+## Architecture Details
 
-```bash
-cdk bootstrap
-```
+### VPC Configuration
 
-### 4. Review Infrastructure Changes
+The VPC uses a standard AWS architecture pattern:
 
-Preview what will be created:
+- **Public Subnets**: Host load balancers (ALBs) that accept internet traffic
+- **Private Subnets**: Host ECS tasks with no public IPs
+- **NAT Gateway**: Allows private subnets to access internet for outbound connections (e.g., downloading packages)
+- **Internet Gateway**: Routes traffic between internet and public subnets
 
-```bash
-cdk diff --all
-```
+### Security Groups
 
-### 5. Deploy All Stacks
+Security groups act as virtual firewalls:
 
-Deploy all stacks in the correct order:
+1. **Public ALB Security Group**:
+   - Inbound: Allow HTTP/HTTPS from anywhere (0.0.0.0/0)
+   - Outbound: Allow connections to Streamlit tasks
 
-```bash
-# For manual deployment without GitHub Actions, you can skip OIDC and ECR stacks
-# and deploy directly from local Docker builds:
-cdk deploy VpcStack EcsClusterStack FastApiStack StreamlitStack
+2. **Streamlit Task Security Group**:
+   - Inbound: Allow HTTP from Public ALB only
+   - Outbound: Allow connections to Internal ALB
 
-# Or deploy everything including OIDC/ECR:
-cdk deploy --all
-```
+3. **Internal ALB Security Group**:
+   - Inbound: Allow HTTP from Streamlit tasks only
+   - Outbound: Allow connections to FastAPI tasks
 
-**Note:** Manual deployment will:
-- Create VPC with public and private subnets
-- Create ECS cluster
-- Build Docker images locally and push to ECR (or use local builds if ECR not deployed)
-- Create internal ALB for FastAPI
-- Create public ALB for Streamlit
-- Configure all security groups
+4. **FastAPI Task Security Group**:
+   - Inbound: Allow HTTP from Internal ALB only
+   - Outbound: Allow HTTPS to internet (via NAT Gateway)
 
-**Deployment takes approximately 10-15 minutes.**
+### Why This Architecture?
 
-### 6. Get the Streamlit Public URL
+**Defense in Depth**: Multiple layers of security ensure that even if one layer is compromised, other layers protect the system.
 
-After deployment completes, look for the output:
+**Zero Trust**: No implicit trust between components. Each component must explicitly allow connections.
 
-```
-Outputs:
-StreamlitStack.StreamlitPublicUrl = http://Strea-XXXXX.us-east-1.elb.amazonaws.com
-```
+**Least Privilege**: Each component can only access what it absolutely needs.
 
-Or retrieve it later:
-
-```bash
-aws cloudformation describe-stacks \
-  --stack-name StreamlitStack \
-  --query "Stacks[0].Outputs[?OutputKey=='StreamlitPublicUrl'].OutputValue" \
-  --output text
-```
-
-## 🧪 Testing the Deployment
-
-### 1. Access Streamlit (Public)
-
-Open the Streamlit URL in your browser:
-
-```bash
-# Get the URL
-aws cloudformation describe-stacks \
-  --stack-name StreamlitStack \
-  --query "Stacks[0].Outputs[?OutputKey=='StreamlitPublicUrl'].OutputValue" \
-  --output text
-```
-
-You should see the Streamlit interface. Try the following:
-- Click **"Check FastAPI Health"** - Should return `{"status": "healthy"}`
-- Click **"Get Data from FastAPI"** - Should return sample data
-
-### 2. Verify FastAPI is NOT Publicly Accessible
-
-Try to access FastAPI directly (this should FAIL):
-
-```bash
-# Get FastAPI internal URL
-FASTAPI_URL=$(aws cloudformation describe-stacks \
-  --stack-name FastApiStack \
-  --query "Stacks[0].Outputs[?OutputKey=='FastApiInternalUrl'].OutputValue" \
-  --output text)
-
-# Try to access it (should timeout/fail)
-curl -v --max-time 10 $FASTAPI_URL/health
-```
-
-**Expected result:** Connection timeout or connection refused. This proves FastAPI is not publicly accessible! 🔒
-
-### 3. Verify Security Groups
-
-Check that security groups are properly configured:
-
-```bash
-# List security groups
-aws ec2 describe-security-groups \
-  --filters "Name=tag:aws:cloudformation:stack-name,Values=FastApiStack" \
-  --query "SecurityGroups[*].[GroupId,GroupName,IpPermissions]" \
-  --output table
-```
-
-## 💰 Cost Estimate
+## Cost Estimate
 
 **Monthly costs (approximate, us-east-1):**
 
@@ -435,299 +296,78 @@ aws ec2 describe-security-groups \
 | **ECS Fargate** | 2 tasks × 0.25 vCPU, 0.5 GB | ~$25/month |
 | **Application Load Balancers** | 2 ALBs (public + internal) | ~$40/month |
 | **NAT Gateway** | 1 NAT Gateway + data transfer | ~$35/month |
-| **CloudWatch Logs** | Container logs (assuming moderate usage) | ~$5/month |
-| **Data Transfer** | Minimal (mostly internal) | ~$5/month |
-| **Container Insights** | Optional monitoring | ~$5/month |
+| **CloudWatch Logs** | Container logs (moderate usage) | ~$5/month |
+| **ECR Storage** | Docker images | ~$2/month |
 
-**Total: ~$115/month**
-
-**Note:** With GitHub Actions CI/CD, add:
-- **ECR Storage**: ~$1-5/month (depends on number of images, lifecycle policy keeps only 10)
-- **No additional cost** for GitHub Actions minutes (included in free tier for public repos)
+**Total: ~$107/month**
 
 ### Cost Optimization Tips
 
 1. **Development/Testing:**
-   - Use 1 NAT Gateway instead of 2 (done by default)
-   - Set `desired_count=1` for services (done by default)
    - Delete stacks when not in use
+   - Use 1 NAT Gateway (done by default)
 
 2. **Production:**
    - Use multiple NAT Gateways for high availability
    - Increase `desired_count` for redundancy
-   - Consider Reserved Instances for predictable workloads
 
-3. **Minimize costs:**
-   ```bash
-   # Stop services temporarily (set desired count to 0)
-   aws ecs update-service \
-     --cluster app-cluster \
-     --service <service-name> \
-     --desired-count 0
-   ```
+## Cleanup
 
-## 📊 Stack Dependencies
-
-Understanding the deployment order is important for troubleshooting:
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                 Deployment Order                        │
-├─────────────────────────────────────────────────────────┤
-│                                                         │
-│  1. GitHubOidcStack    (Independent - GitHub Actions)  │
-│  2. EcrStack           (Independent - Docker images)    │
-│                                                         │
-│  3. VpcStack           (Independent - Network)          │
-│         │                                               │
-│         ├─> 4. EcsClusterStack  (Depends on VPC)       │
-│                   │                                     │
-│                   ├─> 5. FastApiStack                  │
-│                   │      (Depends on ECS + ECR)         │
-│                   │            │                        │
-│                   └─> 6. StreamlitStack                │
-│                          (Depends on FastAPI + ECR)     │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
-
-**Key Points:**
-- OIDC and ECR stacks can be deployed independently first
-- VPC must exist before ECS cluster
-- ECS cluster must exist before services
-- FastAPI must be deployed before Streamlit (for security group and URL references)
-- All service stacks need ECR repositories if using automated deployments
-
-## 🔍 Troubleshooting
-
-### GitHub Actions Issues
-
-#### OIDC Authentication Failed
-```bash
-# Verify the IAM role exists and trust policy is correct
-aws iam get-role --role-name GitHubActionsDeployRole
-
-# Check the trust policy allows your repository
-aws iam get-role --role-name GitHubActionsDeployRole \
-  --query 'Role.AssumeRolePolicyDocument'
-
-# Expected: Should include "token.actions.githubusercontent.com:sub": "repo:Alex-Malainic/aws-app-monorepo:ref:refs/heads/main"
-```
-
-#### GitHub Actions Can't Push to ECR
-```bash
-# Verify ECR repositories exist
-aws ecr describe-repositories --repository-names aws-app-monorepo/fastapi aws-app-monorepo/streamlit
-
-# Check GitHub secrets are set correctly
-# Go to: Settings → Secrets and variables → Actions
-# Verify: AWS_ROLE_ARN, ECR_FASTAPI_REPO, ECR_STREAMLIT_REPO
-```
-
-#### Deployment Fails with "No Image with Tag"
-```bash
-# Ensure initial images exist in ECR
-aws ecr list-images --repository-name aws-app-monorepo/fastapi
-aws ecr list-images --repository-name aws-app-monorepo/streamlit
-
-# If missing, push initial images manually (see Step 4 in setup)
-```
-
-### AWS Deployment Issues
-
-#### Check ECS Task Status
-```bash
-# List ECS services
-aws ecs list-services --cluster app-cluster
-
-# Describe service to see task status
-aws ecs describe-services --cluster app-cluster --services FastApiService StreamlitService
-
-# View task logs in CloudWatch
-aws logs tail /aws/ecs/fastapi --follow
-aws logs tail /aws/ecs/streamlit --follow
-```
-
-#### Verify Security Groups
-```bash
-# List security groups for FastAPI stack
-aws ec2 describe-security-groups \
-  --filters "Name=tag:aws:cloudformation:stack-name,Values=FastApiStack" \
-  --query "SecurityGroups[*].[GroupId,GroupName,IpPermissions]"
-
-# List security groups for Streamlit stack
-aws ec2 describe-security-groups \
-  --filters "Name=tag:aws:cloudformation:stack-name,Values=StreamlitStack" \
-  --query "SecurityGroups[*].[GroupId,GroupName,IpPermissions]"
-```
-
-#### Force ECS Task Restart
-```bash
-# Get cluster name
-CLUSTER=$(aws ecs list-clusters --query 'clusterArns[0]' --output text | cut -d'/' -f2)
-
-# Get service name
-SERVICE=$(aws ecs list-services --cluster $CLUSTER --query 'serviceArns[0]' --output text | cut -d'/' -f3)
-
-# Force new deployment (pulls latest image)
-aws ecs update-service --cluster $CLUSTER --service $SERVICE --force-new-deployment
-```
-
-### Local Development Issues
-
-#### Docker Build Fails
-```bash
-# Clear Docker cache and rebuild
-docker system prune -a
-cd services/fastapi
-docker build --no-cache -t fastapi-app .
-```
-
-#### CDK Synthesis Fails
-```bash
-# Ensure all dependencies are installed
-cd infrastructure
-uv sync
-source .venv/bin/activate
-
-# Clear CDK cache
-rm -rf cdk.out
-
-# Try synthesis again
-cdk synth
-```
-
-### Common Error Messages
-
-| Error | Solution |
-|-------|----------|
-| `Access Denied` when pushing to ECR | Verify IAM role has ECR permissions and is assumed correctly |
-| `Circular dependency` in CDK | This is handled by using `CfnSecurityGroupIngress` - if you see this, check streamlit_stack.py |
-| `No space left on device` in GitHub Actions | Clean up Docker images in workflow or increase runner disk space |
-| `Rate limit exceeded` on ECR | Wait a few minutes or contact AWS support for limit increase |
-| `Task failed to start` in ECS | Check CloudWatch logs for container errors and verify image exists in ECR |
-
-## 🧹 Cleanup
-
-To avoid ongoing charges, destroy all resources:
+To destroy all resources:
 
 ```bash
 cd infrastructure
-
-# Destroy all stacks
 cdk destroy --all
 ```
 
-**Note:** Confirm each stack deletion when prompted. This will:
-- Delete all ECS services and tasks
-- Delete load balancers
-- Delete NAT Gateway
-- Delete VPC and subnets
-- Remove all CloudFormation stacks
+Or manually delete CloudFormation stacks in AWS Console.
 
-## 🔧 Local Development
+## FAQ
 
-### Run FastAPI Locally
+### Do I need Docker installed locally?
+No! GitHub Actions builds all Docker images in the cloud.
 
-```bash
-cd services/fastapi
+### Do I need AWS CLI configured locally?
+No! All deployments happen through GitHub Actions with OIDC.
 
-# Install dependencies using uv (creates virtual environment automatically)
-uv sync
+### Where are Docker images stored?
+CDK automatically creates ECR repositories and manages image versions.
 
-# Activate the virtual environment
-source .venv/bin/activate
+### How do I update a service?
+Just modify the code and push to main. GitHub Actions handles the rest.
 
-# Run FastAPI
-uvicorn app.main:app --reload --port 8000
-```
+### Can I still deploy manually?
+Yes, but you'll need AWS CLI configured locally. The recommended way is GitHub Actions.
 
-Access at: http://localhost:8000
-- Health: http://localhost:8000/health
-- Data: http://localhost:8000/api/data
-- Docs: http://localhost:8000/docs
+### What if deployment fails?
+Check GitHub Actions logs for errors. Common issues:
+- AWS_ROLE_ARN secret not set
+- IAM role permissions insufficient
+- AWS account limits reached
 
-### Run Streamlit Locally
+### How does CDK know to build Docker images?
+The service stacks use `ecs.ContainerImage.from_asset()` which tells CDK to:
+1. Build the Docker image from the specified directory
+2. Create an ECR repository if it doesn't exist
+3. Push the image to ECR
+4. Update the ECS task definition to use the new image
 
-```bash
-cd services/streamlit
+### What about image tags and versioning?
+CDK automatically manages image tags. Each deployment gets a unique content-based hash tag, ensuring immutable deployments.
 
-# Install dependencies using uv (creates virtual environment automatically)
-uv sync
-
-# Activate the virtual environment
-source .venv/bin/activate
-
-# Set FastAPI URL to local
-export FASTAPI_URL=http://localhost:8000
-
-# Run Streamlit
-streamlit run app/app.py
-```
-
-Access at: http://localhost:8501
-
-### Build Docker Images Locally
-
-```bash
-# FastAPI
-cd services/fastapi
-docker build -t fastapi-app .
-docker run -p 8000:8000 fastapi-app
-
-# Streamlit
-cd services/streamlit
-docker build -t streamlit-app .
-docker run -p 8501:8501 -e FASTAPI_URL=http://localhost:8000 streamlit-app
-```
-
-## 🛠️ Customization
-
-### Change Service Resources
-
-Edit `infrastructure/stacks/fastapi_stack.py` or `streamlit_stack.py`:
-
-```python
-cpu=256,         # 0.25 vCPU (256, 512, 1024, 2048, 4096)
-memory_limit_mib=512,  # 512 MB (512, 1024, 2048, 4096, 8192)
-desired_count=1,       # Number of tasks
-```
-
-### Add HTTPS
-
-To add HTTPS support, you'll need:
-1. A domain name
-2. An ACM certificate
-3. Update ALB configuration to use certificate
-
-### Enable Auto Scaling
-
-Add auto-scaling to services:
-
-```python
-scaling = service.service.auto_scale_task_count(
-    min_capacity=1,
-    max_capacity=10
-)
-
-scaling.scale_on_cpu_utilization(
-    "CpuScaling",
-    target_utilization_percent=70
-)
-```
-
-## 📚 Additional Resources
+## Additional Resources
 
 - [AWS CDK Documentation](https://docs.aws.amazon.com/cdk/)
 - [AWS ECS Best Practices](https://docs.aws.amazon.com/AmazonECS/latest/bestpracticesguide/)
 - [FastAPI Documentation](https://fastapi.tiangolo.com/)
 - [Streamlit Documentation](https://docs.streamlit.io/)
+- [GitHub Actions OIDC with AWS](https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/configuring-openid-connect-in-amazon-web-services)
 
-## 🤝 Contributing
+## Contributing
 
 Feel free to submit issues and enhancement requests!
 
-## 📄 License
+## License
 
 This project is provided as-is for educational and demonstration purposes.
 

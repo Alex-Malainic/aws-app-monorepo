@@ -9,16 +9,16 @@ on:
       - main
 
 permissions:
-  id-token: write  # Required for OIDC authentication
-  contents: read   # Read repository
-  pull-requests: write  # Comment CDK diff on PRs
+  id-token: write  # Required for OIDC
+  contents: read
+  pull-requests: write  # For commenting CDK diff on PRs
 
 env:
-  AWS_REGION: secrets.AWS_REGION
+  AWS_REGION: us-east-1
 
 jobs:
   deploy:
-    name: Build and Deploy
+    name: Deploy with CDK
     runs-on: ubuntu-latest
     
     steps:
@@ -29,36 +29,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION }}
-          role-session-name: GitHubActions-${{ github.run_id }}
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build FastAPI Docker image
-        working-directory: ./services/fastapi
-        run: |
-          docker build -t ${{ secrets.ECR_FASTAPI_REPO }}:${{ github.sha }} .
-          docker tag ${{ secrets.ECR_FASTAPI_REPO }}:${{ github.sha }} ${{ secrets.ECR_FASTAPI_REPO }}:latest
-
-      - name: Build Streamlit Docker image
-        working-directory: ./services/streamlit
-        run: |
-          docker build -t ${{ secrets.ECR_STREAMLIT_REPO }}:${{ github.sha }} .
-          docker tag ${{ secrets.ECR_STREAMLIT_REPO }}:${{ github.sha }} ${{ secrets.ECR_STREAMLIT_REPO }}:latest
-
-      - name: Push FastAPI image to ECR
-        if: github.ref == 'refs/heads/main'
-        run: |
-          docker push ${{ secrets.ECR_FASTAPI_REPO }}:${{ github.sha }}
-          docker push ${{ secrets.ECR_FASTAPI_REPO }}:latest
-
-      - name: Push Streamlit image to ECR
-        if: github.ref == 'refs/heads/main'
-        run: |
-          docker push ${{ secrets.ECR_STREAMLIT_REPO }}:${{ github.sha }}
-          docker push ${{ secrets.ECR_STREAMLIT_REPO }}:latest
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -87,28 +58,10 @@ jobs:
         if: github.event_name == 'pull_request'
         working-directory: ./infrastructure
         run: |
-          source .venv/bin/activate
-          cdk diff --all --context imageTag=${{ github.sha }} 2>&1 | tee /tmp/cdk-diff.txt || true
-
-      - name: Comment CDK Diff on PR
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const diff = fs.readFileSync('/tmp/cdk-diff.txt', 'utf8');
-            const body = `## CDK Diff Results\n\n<details><summary>View Changes</summary>\n\n\`\`\`\n${diff}\n\`\`\`\n\n</details>`;
-            
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: body
-            });
+          cdk diff --all
 
       - name: CDK Deploy (for main branch)
         if: github.ref == 'refs/heads/main'
         working-directory: ./infrastructure
         run: |
-          source .venv/bin/activate
-          cdk deploy --all --require-approval never --context imageTag=${{ github.sha }}
+          cdk deploy --all --require-approval never
