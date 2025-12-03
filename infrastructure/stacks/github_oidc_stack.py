@@ -25,6 +25,10 @@ class GitHubOidcStack(Stack):
         super().__init__(scope, construct_id, **kwargs)
 
         # Create OIDC identity provider for GitHub Actions
+        # Thumbprint is GitHub's current OIDC thumbprint as of 2024
+        # This value is standard across all GitHub repositories
+        # If GitHub rotates their certificate, this value will need to be updated
+        # Source: https://github.blog/changelog/2022-01-13-github-actions-update-on-oidc-based-deployments-to-aws/
         github_provider = iam.OpenIdConnectProvider(
             self,
             "GitHubOidcProvider",
@@ -34,6 +38,8 @@ class GitHubOidcStack(Stack):
         )
 
         # Create IAM role for GitHub Actions with restricted trust policy
+        # Repository and branch are hardcoded to Alex-Malainic/aws-app-monorepo:main
+        # For reusability across forks, consider parameterizing these values via stack props
         github_role = iam.Role(
             self,
             "GitHubActionsDeployRole",
@@ -51,6 +57,12 @@ class GitHubOidcStack(Stack):
             max_session_duration=None,  # Use default 1 hour
         )
 
+        # IAM Permissions for CDK Deployment
+        # Note: Many policies use wildcard (*) resources because CDK dynamically creates
+        # resources with unpredictable names (e.g., CloudFormation stacks, S3 buckets, etc.)
+        # This is a common pattern for CDK deployment roles. For production use cases,
+        # consider restricting to specific resource ARN patterns if your naming is predictable.
+        
         # ECR permissions - allow pushing and pulling images
         ecr_policy = iam.PolicyStatement(
             effect=iam.Effect.ALLOW,

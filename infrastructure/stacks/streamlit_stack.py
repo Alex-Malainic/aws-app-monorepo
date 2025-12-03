@@ -88,10 +88,9 @@ class StreamlitStack(Stack):
 
         # CRITICAL SECURITY CONFIGURATION:
         # Allow Streamlit tasks to connect to FastAPI internal ALB
-        # Using Cfn construct to avoid circular dependency issues
-        from aws_cdk import aws_ec2 as ec2_cfn
-        
-        ec2_cfn.CfnSecurityGroupIngress(
+        # Using CfnSecurityGroupIngress (low-level construct) to avoid circular dependency
+        # that would occur with add_ingress_rule() due to cross-stack security group modification
+        ec2.CfnSecurityGroupIngress(
             self,
             "FastApiAlbIngressFromStreamlit",
             group_id=fastapi_alb_sg.security_group_id,
