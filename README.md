@@ -102,17 +102,20 @@ aws-app-monorepo/
 │   │   ├── Dockerfile
 │   │   ├── .dockerignore
 │   │   ├── pyproject.toml
+│   │   ├── uv.lock
 │   │   └── app/
 │   │       └── main.py             # FastAPI endpoints
 │   └── streamlit/                  # Frontend UI service
 │       ├── Dockerfile
 │       ├── .dockerignore
 │       ├── pyproject.toml
+│       ├── uv.lock
 │       └── app/
 │           └── app.py              # Streamlit application
 └── infrastructure/                 # AWS CDK Infrastructure
     ├── app.py                      # Main CDK app
     ├── pyproject.toml
+    ├── uv.lock
     ├── cdk.json
     └── stacks/
         ├── __init__.py
@@ -146,15 +149,11 @@ cd aws-app-monorepo
 ```bash
 cd infrastructure
 
-# Create virtual environment
-python3 -m venv .venv
+# Install dependencies using uv (creates virtual environment automatically)
+uv sync
+
+# Activate the virtual environment
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Install uv if not already installed
-pip install uv
-
-# Install dependencies using uv
-uv pip install aws-cdk-lib==2.114.1 "constructs>=10.0.0,<11.0.0"
 ```
 
 ### 3. Bootstrap CDK (First Time Only)
@@ -317,15 +316,11 @@ cdk destroy --all
 ```bash
 cd services/fastapi
 
-# Create virtual environment
-python3 -m venv .venv
+# Install dependencies using uv (creates virtual environment automatically)
+uv sync
+
+# Activate the virtual environment
 source .venv/bin/activate
-
-# Install uv if not already installed
-pip install uv
-
-# Install dependencies using uv
-uv pip install fastapi==0.104.1 uvicorn[standard]==0.24.0 pydantic==2.5.0
 
 # Run FastAPI
 uvicorn app.main:app --reload --port 8000
@@ -341,15 +336,11 @@ Access at: http://localhost:8000
 ```bash
 cd services/streamlit
 
-# Create virtual environment
-python3 -m venv .venv
+# Install dependencies using uv (creates virtual environment automatically)
+uv sync
+
+# Activate the virtual environment
 source .venv/bin/activate
-
-# Install uv if not already installed
-pip install uv
-
-# Install dependencies using uv
-uv pip install streamlit==1.28.2 requests==2.31.0
 
 # Set FastAPI URL to local
 export FASTAPI_URL=http://localhost:8000

@@ -8,16 +8,19 @@ WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.4.30 /uv /usr/local/bin/uv
 
 # Copy dependency files
-COPY pyproject.toml .
+COPY pyproject.toml uv.lock ./
 
-# Install dependencies using uv
-RUN uv pip install --system --no-cache .
+# Install dependencies using uv with locked versions
+RUN uv sync --frozen --no-install-project --no-dev
 
 # Copy application code
 COPY app/ ./app/
 
 # Expose port 8000
 EXPOSE 8000
+
+# Set environment to use the virtual environment
+ENV PATH="/app/.venv/bin:$PATH"
 
 # Run uvicorn server
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
